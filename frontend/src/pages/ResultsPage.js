@@ -26,16 +26,16 @@ export default function ResultsPage() {
 
   return (
     <div className="min-h-screen bg-gray-100">
-      <nav className="bg-white shadow-md p-4 mb-6">
-        <div className="max-w-7xl mx-auto flex justify-between items-center">
-          <h1 className="text-2xl font-bold text-blue-600">Results & Leaderboard</h1>
-          <button onClick={() => navigate('/')} className="text-blue-600 hover:underline font-semibold">
+      <nav className="bg-white shadow-md p-4 sm:p-2 mb-6">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-2 sm:gap-0">
+          <h1 className="text-2xl sm:text-3xl font-bold text-blue-600 mb-2 sm:mb-0">Results & Leaderboard</h1>
+          <button onClick={() => navigate('/')} className="w-full sm:w-auto text-blue-600 hover:underline font-semibold">
             Back to Contests
           </button>
         </div>
       </nav>
 
-      <div className="max-w-7xl mx-auto p-6">
+      <div className="max-w-7xl mx-auto p-4 sm:p-6">
         {loading ? (
           <div className="text-center py-8">Loading...</div>
         ) : leaderboard.length === 0 ? (
@@ -43,7 +43,7 @@ export default function ResultsPage() {
         ) : (
           <div className="bg-white rounded-lg shadow-lg overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full">
+              <table className="min-w-full">
                 <thead>
                   <tr className="bg-gradient-to-r from-blue-600 to-purple-600 text-white">
                     <th className="px-6 py-4 text-left font-semibold">Rank</th>

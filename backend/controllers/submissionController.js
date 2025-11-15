@@ -1,3 +1,43 @@
+// Manual ranking and finalization
+const finalizeManualRanking = async (req, res) => {
+  try {
+    const { contestId } = req.params;
+    const { rankings } = req.body; // [{registrationId, rank}]
+    if (!Array.isArray(rankings)) {
+      return res.status(400).json({ error: 'Rankings must be an array' });
+    }
+    for (const entry of rankings) {
+      const { registrationId, rank } = entry;
+      if (!registrationId || rank === undefined) continue;
+      await require('../models/Leaderboard').findOneAndUpdate(
+        { contestId, registrationId },
+        { rank },
+        { upsert: true, new: true }
+      );
+    }
+    res.json({ message: 'Manual ranking finalized' });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+// Update submission for manual grading
+const updateSubmission = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { points, isCorrect, comment } = req.body;
+    const submission = await Submission.findById(id);
+    if (!submission) {
+      return res.status(404).json({ error: 'Submission not found' });
+    }
+    if (points !== undefined) submission.points = points;
+    if (isCorrect !== undefined) submission.isCorrect = isCorrect;
+    if (comment !== undefined) submission.comment = comment;
+    await submission.save();
+    res.json({ message: 'Submission updated', submission });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
 const Submission = require('../models/Submission');
 const Leaderboard = require('../models/Leaderboard');
 const Question = require('../models/Question');
@@ -211,9 +251,57 @@ const calculateLeaderboard = async (req, res) => {
   }
 };
 
+// Direct code execution for coding questions (no submission record)
+const executeCodeDirect = async (req, res) => {
+  try {
+    const { questionId, sourceCode, language } = req.body;
+    if (!questionId || !sourceCode || !language) {
+      return res.status(400).json({ error: 'Missing required fields' });
+    }
+    const question = await Question.findById(questionId);
+    if (!question) {
+      return res.status(404).json({ error: 'Question not found' });
+    }
+    const visibleResults = [];
+    let allCorrect = true;
+    for (const testCase of question.visibleTestCases) {
+      try {
+        const result = await executeCode(sourceCode, language, testCase.input);
+        const output = result.stdout?.trim() || '';
+        const expected = testCase.output.trim();
+        const passed = output === expected;
+        visibleResults.push({
+          input: testCase.input,
+          expectedOutput: expected,
+          actualOutput: output,
+          passed,
+        });
+        if (!passed) allCorrect = false;
+      } catch (error) {
+        visibleResults.push({
+          input: testCase.input,
+          error: error.message,
+          passed: false,
+        });
+        allCorrect = false;
+      }
+    }
+    res.json({
+      message: 'Code executed',
+      visibleTestResults: visibleResults,
+      allPassed: allCorrect,
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
 module.exports = {
   submitAnswer,
   executeCodeSubmission,
   getSubmissions,
   calculateLeaderboard,
+  executeCodeDirect,
+  updateSubmission,
+  finalizeManualRanking,
 };

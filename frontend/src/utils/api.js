@@ -48,9 +48,16 @@ export const registrationAPI = {
 
 export const submissionAPI = {
   submitAnswer: (data) => api.post('/submissions', data),
-  executeCode: (data) => api.post('/submissions/execute', data),
+  executeCode: (data) => {
+    if (data.questionId && data.sourceCode && data.language) {
+      return api.post('/submissions/execute-direct', data);
+    }
+    return api.post('/submissions/execute', data);
+  },
   getSubmissions: (params) => api.get('/submissions', { params }),
   getLeaderboard: (contestId) => api.get(`/submissions/${contestId}/leaderboard`),
+  updateSubmission: (id, data) => api.patch(`/submissions/${id}`, data),
+  finalizeRanking: (contestId, rankings) => api.post(`/submissions/${contestId}/finalize-ranking`, { rankings }),
 };
 
 export default api;

@@ -9,6 +9,31 @@ export default function ContestPage() {
   const [questions, setQuestions] = useState([]);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [answers, setAnswers] = useState({});
+  const [codingLanguages, setCodingLanguages] = useState({});
+  const [executionResults, setExecutionResults] = useState({});
+  const [runLoading, setRunLoading] = useState(false);
+    // Run code against visible test cases (no submission record)
+    const handleRunCode = async () => {
+      const question = questions[currentQuestionIndex];
+      if (question.type !== 'coding') return;
+      const code = answers[question._id] || '';
+      const lang = codingLanguages[question._id] || 'python';
+      if (!code.trim()) return;
+      setRunLoading(true);
+      try {
+        // Use direct execute endpoint if available, else fallback to submissionAPI.executeCode
+        const resp = await submissionAPI.executeCode({
+          questionId: question._id,
+          sourceCode: code,
+          language: lang,
+        });
+        setExecutionResults((r) => ({ ...r, [question._id]: resp.data || resp }));
+      } catch (err) {
+        setExecutionResults((r) => ({ ...r, [question._id]: { error: err.message } }));
+      } finally {
+        setRunLoading(false);
+      }
+    };
   const [timeLeft, setTimeLeft] = useState(0);
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -48,6 +73,10 @@ export default function ContestPage() {
     setAnswers({ ...answers, [questionId]: answer });
   };
 
+  const handleLanguageChange = (questionId, lang) => {
+    setCodingLanguages({ ...codingLanguages, [questionId]: lang });
+  };
+
   const handleNextQuestion = () => {
     if (currentQuestionIndex < questions.length - 1) {
       setCurrentQuestionIndex(currentQuestionIndex + 1);
@@ -64,12 +93,24 @@ export default function ContestPage() {
     const question = questions[currentQuestionIndex];
     if (answers[question._id]) {
       try {
-        await submissionAPI.submitAnswer({
+        const resp = await submissionAPI.submitAnswer({
           contestId,
           registrationId,
           questionId: question._id,
           userAnswer: answers[question._id],
         });
+
+        // If coding question, execute the code against visible tests
+        if (question.type === 'coding') {
+          const submissionId = resp.data.submission._id;
+          const lang = codingLanguages[question._id] || 'python';
+          try {
+            const execResp = await submissionAPI.executeCode({ submissionId, language: lang });
+            setExecutionResults((r) => ({ ...r, [question._id]: execResp.data }));
+          } catch (err) {
+            console.error('Code execution error:', err);
+          }
+        }
       } catch (error) {
         console.error('Error saving answer:', error);
       }
@@ -83,12 +124,24 @@ export default function ContestPage() {
       // Submit all remaining answers
       for (const question of questions) {
         if (answers[question._id]) {
-          await submissionAPI.submitAnswer({
+          const resp = await submissionAPI.submitAnswer({
             contestId,
             registrationId,
             questionId: question._id,
             userAnswer: answers[question._id],
           });
+
+          // For coding questions, execute tests after submission
+          if (question.type === 'coding') {
+            const submissionId = resp.data.submission._id;
+            const lang = codingLanguages[question._id] || 'python';
+            try {
+              const execResp = await submissionAPI.executeCode({ submissionId, language: lang });
+              setExecutionResults((r) => ({ ...r, [question._id]: execResp.data }));
+            } catch (err) {
+              console.error('Code execution error during final submit:', err);
+            }
+          }
         }
       }
       setSubmitted(true);
@@ -110,19 +163,19 @@ export default function ContestPage() {
   return (
     <div className="min-h-screen bg-gray-100">
       {/* Header */}
-      <div className="bg-blue-600 text-white p-4 shadow-lg sticky top-0 z-10">
-        <div className="max-w-7xl mx-auto flex justify-between items-center">
+      <div className="bg-blue-600 text-white p-4 sm:p-2 shadow-lg sticky top-0 z-10">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-2 sm:gap-0">
           <div>
-            <h1 className="text-2xl font-bold">{contest.title}</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold">{contest.title}</h1>
             <p className="text-sm text-blue-100">Question {currentQuestionIndex + 1} of {questions.length}</p>
           </div>
           <div className="text-3xl font-bold">{formatTime(timeLeft)}</div>
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto p-6 grid grid-cols-4 gap-6">
+      <div className="max-w-7xl mx-auto p-4 sm:p-6 grid grid-cols-1 sm:grid-cols-4 gap-4 sm:gap-6">
         {/* Left Sidebar - Question List */}
-        <div className="col-span-1 bg-white rounded-lg shadow-lg p-4 h-fit">
+        <div className="sm:col-span-1 bg-white rounded-lg shadow-lg p-4 h-fit mb-4 sm:mb-0">
           <h3 className="text-lg font-bold mb-4 text-gray-800">Questions</h3>
           <div className="space-y-2 max-h-96 overflow-y-auto">
             {questions.map((q, index) => (
@@ -144,7 +197,7 @@ export default function ContestPage() {
         </div>
 
         {/* Right Content - Question */}
-        <div className="col-span-3 bg-white rounded-lg shadow-lg p-8">
+        <div className="sm:col-span-3 bg-white rounded-lg shadow-lg p-4 sm:p-8">
           <h2 className="text-2xl font-bold text-gray-800 mb-6">
             Question {currentQuestionIndex + 1}: {currentQuestion.questionText}
           </h2>
@@ -182,6 +235,29 @@ export default function ContestPage() {
 
           {currentQuestion.type === 'coding' && (
             <div className="space-y-4 mb-6">
+              <div className="flex gap-4 mb-4">
+                <button
+                  onClick={handleRunCode}
+                  disabled={runLoading}
+                  className="bg-blue-600 text-white px-4 py-2 rounded-md font-semibold hover:bg-blue-700 disabled:bg-gray-400"
+                >
+                  {runLoading ? 'Running...' : 'Run'}
+                </button>
+              </div>
+              <div className="mb-4">
+                <label className="block text-gray-700 font-semibold mb-2">Language</label>
+                <select
+                  value={codingLanguages[currentQuestion._id] || 'python'}
+                  onChange={(e) => handleLanguageChange(currentQuestion._id, e.target.value)}
+                  className="px-3 py-2 border border-gray-300 rounded-md"
+                >
+                  <option value="python">Python</option>
+                  <option value="javascript">JavaScript</option>
+                  <option value="java">Java</option>
+                  <option value="cpp">C++</option>
+                  <option value="c">C</option>
+                </select>
+              </div>
               <div>
                 <h3 className="font-semibold text-gray-800 mb-2">Input Format</h3>
                 <p className="bg-gray-50 p-4 rounded-md text-gray-700">{currentQuestion.inputFormat}</p>
@@ -209,35 +285,49 @@ export default function ContestPage() {
                   placeholder="Write your code here..."
                 />
               </div>
+
+              {executionResults[currentQuestion._id] && (
+                <div className="mt-4 bg-gray-50 p-4 rounded border border-gray-200">
+                  <h4 className="font-semibold mb-2">Visible Test Results</h4>
+                  {executionResults[currentQuestion._id].visibleTestResults?.map((r, i) => (
+                    <div key={i} className="mb-2">
+                      <div className="text-sm"><strong>Input:</strong> {r.input}</div>
+                      <div className="text-sm"><strong>Expected:</strong> {r.expectedOutput}</div>
+                      <div className="text-sm"><strong>Output:</strong> {r.actualOutput || r.error}</div>
+                      <div className={`text-sm font-semibold ${r.passed ? 'text-green-600' : 'text-red-600'}`}>{r.passed ? 'Passed' : 'Failed'}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
           {/* Navigation */}
-          <div className="flex gap-4">
+          <div className="flex flex-col sm:flex-row gap-2 sm:gap-4 mt-6">
             <button
               onClick={handlePreviousQuestion}
               disabled={currentQuestionIndex === 0}
-              className="flex-1 bg-gray-400 text-white py-2 rounded-md hover:bg-gray-500 disabled:opacity-50 font-semibold"
+              className="w-full sm:flex-1 bg-gray-400 text-white py-2 rounded-md hover:bg-gray-500 disabled:opacity-50 font-semibold"
             >
               ← Previous
             </button>
             <button
               onClick={handleSaveAndNext}
-              className="flex-1 bg-green-600 text-white py-2 rounded-md hover:bg-green-700 font-semibold"
+              className="w-full sm:flex-1 bg-green-600 text-white py-2 rounded-md hover:bg-green-700 font-semibold"
             >
               Save & Next
             </button>
             <button
               onClick={handleNextQuestion}
               disabled={currentQuestionIndex === questions.length - 1}
-              className="flex-1 bg-gray-400 text-white py-2 rounded-md hover:bg-gray-500 disabled:opacity-50 font-semibold"
+              className="w-full sm:flex-1 bg-gray-400 text-white py-2 rounded-md hover:bg-gray-500 disabled:opacity-50 font-semibold"
             >
               Next →
             </button>
             <button
               onClick={handleSubmitContest}
               disabled={loading}
-              className="flex-1 bg-red-600 text-white py-2 rounded-md hover:bg-red-700 disabled:opacity-50 font-semibold"
+              className="w-full sm:flex-1 bg-red-600 text-white py-2 rounded-md hover:bg-red-700 disabled:opacity-50 font-semibold"
             >
               {loading ? 'Submitting...' : 'Submit'}
             </button>

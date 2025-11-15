@@ -65,6 +65,20 @@ export default function AdminDashboard() {
             <button onClick={() => navigate('/admin/contests')} className="bg-blue-700 px-4 py-2 rounded-md hover:bg-blue-800">
               View Contests
             </button>
+            <button
+              onClick={() => {
+                // Find first contestId from registrations, fallback to contests page
+                const firstContestId = registrations[0]?.contestId?._id;
+                if (firstContestId) {
+                  navigate(`/admin/answers/${firstContestId}`);
+                } else {
+                  navigate('/admin/contests');
+                }
+              }}
+              className="bg-purple-600 px-4 py-2 rounded-md hover:bg-purple-700"
+            >
+              Manual Grading & Finalize Results
+            </button>
             <button onClick={() => { logout(); navigate('/admin/login'); }} className="bg-red-500 px-4 py-2 rounded-md hover:bg-red-600">
               Logout
             </button>
